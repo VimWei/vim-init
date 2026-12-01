@@ -204,7 +204,7 @@ let g:navigator.m = {
     \ 'q' : ['<key>ggVGgq', '全文 gq 格式化'],
     \ 'u' : [':UngqFormat', '恢复 gq 格式化'],
     \ 'e' : ['Markdown#Explode2P()', '将全文的行转为段落 explode'],
-    \ 'w' : [':ToggleCodeBlock', '切换代码块标记'],
+    \ 'w' : [':CodeBlockToggle', '切换代码块标记'],
     \ }
 
 let g:navigator_v.m = {
@@ -212,7 +212,7 @@ let g:navigator_v.m = {
     \ 'q' : ['<key>gq', '选区 gq 格式化'],
     \ 'u' : [':UngqFormat', '恢复 gq 格式化'],
     \ 'e' : ['Markdown#Explode2P()', '将选区的行转为段落 explode'],
-    \ 'w' : [':ToggleCodeBlock', '切换代码块标记'],
+    \ 'w' : [':CodeBlockToggle', '切换代码块标记'],
     \ }
 
 " Wiki.vim ----------------------------------------------------------------{{{1
@@ -258,6 +258,7 @@ let g:navigator.t = {
     \ 's' : [':TodoSuspendToggle', 'TodoSuspendToggle，切换 [ ] <-> [-]'],
     \ 'n' : [':TodoMaturityNext', 'TodoMaturityNext，轮换 [ ] -> [.] -> [o] -> [O] -> [x]'],
     \ 'p' : [':TodoMaturityPrevious', 'TodoMaturityPrevious，轮换 [x] -> [O] -> [o] -> [.] -> [ ]'],
+    \ 'a' : [':TodoAddTime', 'TodoAddTime，为 todo 项补充时间戳'],
     \ }
 
 let g:navigator_v.t = {
@@ -267,6 +268,7 @@ let g:navigator_v.t = {
     \ 's' : [':TodoSuspendToggle', 'TodoSuspendToggle，切换 [ ] <-> [-]'],
     \ 'n' : [':TodoMaturityNext', 'TodoMaturityNext，轮换 [ ] -> [.] -> [o] -> [O] -> [x]'],
     \ 'p' : [':TodoMaturityPrevious', 'TodoMaturityPrevious，轮换 [x] -> [O] -> [o] -> [.] -> [ ]'],
+    \ 'a' : [':TodoAddTime', 'TodoAddTime，为 todo 项补充时间戳'],
     \ }
 
 " git  --------------------------------------------------------------------{{{1

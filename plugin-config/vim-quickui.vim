@@ -43,7 +43,7 @@ call quickui#menu#install("&Edit", [
     \ ['Tab to Space', 'call ReTab#Tab2Space()', 'Tab to Space'],
     \ ['Space to Tab', 'call ReTab#Space2Tab()', 'Space to Tab'],
     \ ["-"],
-    \ ['Toggle &Code Block', 'ToggleCodeBlock', '切换代码块标记'],
+    \ ['Toggle &Code Block', 'CodeBlockToggle', '切换代码块标记'],
     \ ["-"],
     \ ['&Translate Word', 'call Translator#Words("n")', '翻译当前词汇'],
     \ ])
@@ -95,6 +95,7 @@ call quickui#menu#install("&Todo", [
     \ ['Toggle &Suspend  [ ] <-> [-]', 'TodoSuspendToggle', '切换 [ ] <-> [-]'],
     \ ['Maturity &Next   [ ] -> [.] -> [o] -> [O] -> [x]', 'TodoMaturityNext', '增加成熟度'],
     \ ['Maturity &Pre    [x] -> [O] -> [o] -> [.] -> [ ]', 'TodoMaturityPrevious', '降低成熟度'],
+    \ ['Add &Time to Todo', 'TodoAddTime', '为 todo 项补充时间戳'],
     \ ])
 
 " Vimrc ------------------------------------------------------------------{{{1
