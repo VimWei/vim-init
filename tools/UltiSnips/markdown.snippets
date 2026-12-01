@@ -1,0 +1,10 @@
+# code " -----------------------------------------------------------------{{{1
+# 添加代码块标记
+# 1. 选中代码行，然后按 ctrl+j 触发 ultisnips
+# 2. 输入snippets 触发词，如 code
+# 3. 再次按 ctrl+j 触发 ultisnips
+snippet code "Wrap selected text in code block" w
+\`\`\`
+${VISUAL}$1
+\`\`\`
+endsnippet

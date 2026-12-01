@@ -2,7 +2,6 @@
 # 此 .gitignore 仅防护仓库内可能产生的临时文件
 
 reference/
-tools/UltiSnips/
 *.swp
 GEMINI.md
 autoload/plug.vim.old
