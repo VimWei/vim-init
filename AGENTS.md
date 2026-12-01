@@ -98,5 +98,5 @@ Files under `init/`, `autoload/` and `init.vim` auto-reload on save when the wor
 
 - `set noshellslash` is required for vim-plug on Windows (set in `init/plugins.vim`, toggled around PlugBegin/PlugEnd)
 - Windows path separators: use forward slashes in VimL (`/`) or double backslashes (`\\`)
-- `pack/mydev/opt/` packages are git submodules (some use `git@github.com:` URLs); `reference/` and `tools/UltiSnips/` are gitignored
+- `pack/mydev/opt/` packages are git submodules (some use `git@github.com:` URLs); `reference/` is gitignored
 - Plugin configs only load if the plugin is present in `g:plugs_order` or `s:packages`
