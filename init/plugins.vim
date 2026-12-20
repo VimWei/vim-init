@@ -191,7 +191,6 @@ if IsInPlugGroup('Notetaking', 'wiki') " ---------------------------------{{{1
     Plug 'bullets-vim/bullets.vim'
     Plug 'hotoo/pangu.vim'
     Plug 'mracos/mermaid.vim'
-    Plug 'iamcco/markdown-preview.nvim', { 'do': 'cd app && npx --yes yarn install' }
 endif
 
 if IsInPlugGroup('program') " --------------------------------------------{{{1

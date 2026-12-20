@@ -64,6 +64,11 @@ if filereadable('c:/Apps/VimReader/lib/utils/im-control/im-control.exe')
   let s:packages += [ 'vim-im-select' ]
 endif
 
+if !has('nvim') && v:version >= 802 && has('job') && has('channel')
+  packadd! vim-weavon
+  let s:packages += [ 'vim-weavon' ]
+endif
+
 " source packages config -------------------------------------------------{{{1
 if len(get(s:, 'packages', [])) !=# 0
     for pack in s:packages
