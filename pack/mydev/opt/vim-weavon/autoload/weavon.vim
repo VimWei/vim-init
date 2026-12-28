@@ -36,6 +36,22 @@ let s:diff_extensions = {
       \ }
 
 let s:standalone = {'html': 1, 'latex': 1}
+let s:checks = {
+      \ 'lint': {
+      \   'args': ['lint', '--diagnostics=json', '--fail-on', 'never'],
+      \   'untitled': ['--no-check-files'],
+      \   'sign_group': 'weavon',
+      \   'title': 'weavon lint',
+      \   'clean': 'Weavon found no problems.',
+      \ },
+      \ 'injection': {
+      \   'args': ['check', '--checks', 'injection', '--format', 'json', '--fail-on', 'never'],
+      \   'untitled': [],
+      \   'sign_group': 'weavon-injection',
+      \   'title': 'weavon check --checks injection',
+      \   'clean': 'Weavon found no prompt injection.',
+      \ },
+      \ }
 let s:signs_ready = 0
 let s:engine_warned = 0
 let s:preview_job = 0
@@ -180,22 +196,18 @@ function! weavon#to_quickfix(findings) abort
     endif
     let start_line = get(loc, 'start_line', 1)
     let start_col = get(loc, 'start_col', 1)
-    let lnum = start_line > 0 ? start_line : 1
-    let col = start_col > 0 ? start_col : 1
-    let end_lnum = get(loc, 'end_line', start_line)
-    let end_col = get(loc, 'end_col', start_col)
-    if end_lnum < lnum
-      let end_lnum = lnum
-    endif
-    if end_col < col
-      let end_col = col
-    endif
+    let lnum = type(start_line) == v:t_number && start_line > 0 ? start_line : 1
+    let col = type(start_col) == v:t_number && start_col > 0 ? start_col : 1
+    let end_line = get(loc, 'end_line', lnum)
+    let end_col_raw = get(loc, 'end_col', col)
+    let end_lnum = type(end_line) == v:t_number && end_line >= lnum ? end_line : lnum
+    let end_col = type(end_col_raw) == v:t_number && end_col_raw >= col ? end_col_raw : col
     let message = get(finding, 'message', '')
     let help = get(finding, 'help', v:null)
     if type(help) == type('') && help !=# ''
       let message .= "\n" . help
     endif
-    call add(items, {
+    let item = {
           \ 'lnum': lnum,
           \ 'col': col,
           \ 'end_lnum': end_lnum,
@@ -203,7 +215,12 @@ function! weavon#to_quickfix(findings) abort
           \ 'type': get(s:quickfix_types, get(finding, 'severity', ''), 'W'),
           \ 'text': message,
           \ 'module': 'weavon',
-          \ })
+          \ }
+    let code = get(finding, 'code', '')
+    if type(code) == type('') && code !=# ''
+      let item.user_data = {'code': code}
+    endif
+    call add(items, item)
   endfor
   return items
 endfunction
@@ -219,21 +236,21 @@ function! s:define_signs() abort
   let s:signs_ready = 1
 endfunction
 
-function! s:show_signs(buf, items) abort
+function! s:show_signs(buf, items, group) abort
   if !exists('*sign_place') || !bufloaded(a:buf)
     return
   endif
   call s:define_signs()
   if exists('*sign_unplace')
-    call sign_unplace('weavon', {'buffer': a:buf})
+    call sign_unplace(a:group, {'buffer': a:buf})
   endif
   let names = {'E': 'weavonError', 'W': 'weavonWarning', 'I': 'weavonInfo', 'N': 'weavonNote'}
   for item in a:items
-    call sign_place(0, 'weavon', get(names, item.type, 'weavonWarning'), a:buf, {'lnum': item.lnum})
+    call sign_place(0, a:group, get(names, item.type, 'weavonWarning'), a:buf, {'lnum': item.lnum})
   endfor
 endfunction
 
-function! s:on_lint(buf, open, result) abort
+function! s:on_check(check, buf, open, result) abort
   if a:result.code != 0
     return s:failed(a:result)
   endif
@@ -241,7 +258,7 @@ function! s:on_lint(buf, open, result) abort
   try
     let findings = json_decode(text)
   catch
-    return s:error('weavon lint printed text that is not JSON.')
+    return s:error(printf('%s printed text that is not JSON.', a:check.title))
   endtry
   if type(findings) != type([]) || !bufexists(a:buf)
     return
@@ -250,26 +267,66 @@ function! s:on_lint(buf, open, result) abort
   for item in items
     let item.bufnr = a:buf
   endfor
-  call s:show_signs(a:buf, items)
+  call s:show_signs(a:buf, items, a:check.sign_group)
   if a:open
     if empty(items)
-      call s:notify('Weavon found no problems.', '')
+      call s:notify(a:check.clean, '')
     else
-      call setqflist([], ' ', {'title': 'weavon lint', 'items': items})
+      call setqflist([], ' ', {'title': a:check.title, 'items': items})
       copen
     endif
   endif
 endfunction
 
-function! weavon#lint(buf, open) abort
+function! weavon#check(name, buf, open) abort
+  let check = s:checks[a:name]
   let buf = a:buf <= 0 ? bufnr('%') : a:buf
   let src = weavon#source(buf)
-  let args = ['lint', '--diagnostics=json', '--fail-on', 'never']
+  let args = copy(check.args)
   if src.file ==# ''
-    call add(args, '--no-check-files')
+    call extend(args, check.untitled)
   endif
   call extend(args, src.args)
-  call weavon#run(args, src, function('s:on_lint', [buf, a:open]))
+  call weavon#run(args, src, function('s:on_check', [check, buf, a:open]))
+endfunction
+
+function! weavon#lint(buf, open) abort
+  call weavon#check('lint', a:buf, a:open)
+endfunction
+
+function! s:on_build(result) abort
+  if a:result.code != 0
+    return s:failed(a:result)
+  endif
+  let text = trim(a:result.stderr !=# '' ? a:result.stderr : a:result.stdout)
+  let lines = text ==# '' ? [] : split(text, "\n")
+  let summary = empty(lines) ? '' : lines[-1]
+  call s:notify(summary !=# '' ? summary : 'Weavon built the project.', '')
+endfunction
+
+function! weavon#build(args) abort
+  call weavon#run(['build'] + a:args, {'cwd': getcwd(), 'stdin': v:null}, function('s:on_build'))
+endfunction
+
+function! weavon#open_external(file) abort
+  let cmd = has('macunix') ? ['open', a:file]
+        \ : has('win32') ? ['explorer', a:file]
+        \ : ['xdg-open', a:file]
+  try
+    let job = job_start(cmd)
+  catch
+    call s:error(printf('Weavon could not open %s. %s', a:file, v:exception))
+    return 0
+  endtry
+  if job_status(job) ==# 'fail'
+    call s:error(printf('Weavon could not open %s.', a:file))
+    return 0
+  endif
+  return 1
+endfunction
+
+function! weavon#open(text) abort
+  call weavon#open#addressed(a:text)
 endfunction
 
 function! s:on_fmt(buf, text, tick, result) abort
@@ -713,6 +770,18 @@ function! s:command_lint() abort
   call weavon#lint(0, 1)
 endfunction
 
+function! s:command_check() abort
+  call weavon#check('injection', 0, 1)
+endfunction
+
+function! s:command_build(...) abort
+  call weavon#build(a:000)
+endfunction
+
+function! s:command_open(args) abort
+  call weavon#open(a:args)
+endfunction
+
 function! s:command_fmt() abort
   call weavon#fmt(0)
 endfunction
@@ -748,11 +817,21 @@ function! weavon#complete_convert(arglead, cmdline, cursorpos) abort
   return filter(weavon#formats(), 'stridx(v:val, a:arglead) == 0')
 endfunction
 
+function! weavon#complete_open(arglead, cmdline, cursorpos) abort
+  if stridx(a:arglead, '#') >= 0
+    return []
+  endif
+  return getcompletion(a:arglead, 'file')
+endfunction
+
 function! weavon#create_commands() abort
   command! -nargs=* -complete=customlist,weavon#complete_convert
         \ WeavonConvert call s:command_convert(<f-args>)
   command! -nargs=? -complete=file WeavonPdf call s:command_pdf(<f-args>)
   command! -nargs=0 WeavonLint call s:command_lint()
+  command! -nargs=0 WeavonCheck call s:command_check()
+  command! -nargs=* -complete=file WeavonBuild call s:command_build(<f-args>)
+  command! -nargs=+ -complete=customlist,weavon#complete_open WeavonOpen call s:command_open(<q-args>)
   command! -nargs=0 WeavonFmt call s:command_fmt()
   command! -nargs=+ -complete=file WeavonDiff call s:command_diff(<f-args>)
   command! -nargs=? -bang -complete=customlist,weavon#complete_preview

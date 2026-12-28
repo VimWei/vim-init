@@ -60,6 +60,8 @@ call s:check('source runs in the folder of the file', s:src.cwd ==# fnamemodify(
 call s:check('the plugin installs the save hook', exists('#weavon#BufWritePost'))
 call s:check('the plugin installs the preview commands',
       \ exists(':WeavonPreview') == 2 && exists(':WeavonPreviewStop') == 2)
+call s:check('the plugin installs check, build and open commands',
+      \ exists(':WeavonCheck') == 2 && exists(':WeavonBuild') == 2 && exists(':WeavonOpen') == 2)
 
 set modified
 let s:src = weavon#source(bufnr('%'))
@@ -268,6 +270,204 @@ let s:count = len(g:calls)
 call weavon#preview(0, '')
 call s:check('preview needs a file name',
       \ len(g:calls) == s:count && s:message_text() =~# 'save the buffer')
+
+let s:injection_args = ['check', '--checks', 'injection', '--format', 'json', '--fail-on', 'never']
+execute 'edit! ' . fnameescape(s:name)
+set filetype=markdown
+call setline(1, ['# A', '', 'text'])
+set nomodified
+
+let s:check_buf = bufnr('%')
+call sign_unplace('weavon', {'buffer': s:check_buf})
+call sign_unplace('weavon-injection', {'buffer': s:check_buf})
+WeavonCheck
+call s:check('check injection reads the saved file',
+      \ s:same(s:last().args, s:injection_args + [s:name])
+      \ && s:last().opts.cwd ==# fnamemodify(s:name, ':h'))
+call s:answer({'code': 0, 'stderr': '', 'stdout':
+      \ '[{"code":"W_SHIELD_INJECTION","severity":"warning","message":"The rule SHIELD-ROLE-OVERRIDE found text.","location":{"start_line":3,"start_col":1,"end_line":3,"end_col":5}},'
+      \ . '{"code":"W_SHIELD_INCOMPLETE","severity":"error","message":"Incomplete scan.","location":null}]'})
+call s:check('check places signs in its own weavon-injection group',
+      \ len(sign_getplaced(s:check_buf, {'group': 'weavon-injection'})[0].signs) == 2
+      \ && empty(sign_getplaced(s:check_buf, {'group': 'weavon'})[0].signs))
+let s:qf = getqflist()
+call s:check('check fills quickfix with code user_data and line 1 fallback for null location',
+      \ len(s:qf) == 2 && s:qf[0].lnum == 3 && s:qf[0].user_data.code ==# 'W_SHIELD_INJECTION'
+      \ && s:qf[1].lnum == 1 && s:qf[1].type ==# 'E' && s:qf[1].user_data.code ==# 'W_SHIELD_INCOMPLETE')
+cclose
+
+set modified
+WeavonCheck
+call s:check('check injection sends a modified buffer on standard input',
+      \ s:same(s:last().args, s:injection_args + ['-f', 'markdown', '-'])
+      \ && s:last().opts.stdin ==# "# A\n\ntext\n")
+call setqflist([], 'r')
+messages clear
+call s:answer({'code': 0, 'stderr': '', 'stdout': '[]'})
+call s:check('check with no findings reports clean and opens no quickfix',
+      \ s:message_text() =~# 'Weavon found no prompt injection\.' && empty(getqflist()))
+set nomodified
+
+messages clear
+WeavonCheck
+call s:answer({'code': 0, 'stderr': '', 'stdout': 'not json'})
+call s:check('check reports invalid JSON cleanly',
+      \ s:message_text() =~# 'weavon check --checks injection printed text that is not JSON\.')
+
+messages clear
+WeavonBuild --target pdf
+call s:check('build passes arguments to weavon build in current folder',
+      \ s:same(s:last().args, ['build', '--target', 'pdf']) && s:last().opts.cwd ==# getcwd())
+call s:answer({'code': 0, 'stderr': "Reading weavon.yaml\nBuilt the book into /work/dist\n", 'stdout': ''})
+call s:check('build notifies the last output line',
+      \ s:message_text() =~# 'Built the book into /work/dist')
+
+messages clear
+WeavonBuild
+call s:answer({'code': 0, 'stderr': '', 'stdout': ''})
+call s:check('build with empty output notifies default message',
+      \ s:same(s:last().args, ['build']) && s:message_text() =~# 'Weavon built the project\.')
+
+messages clear
+WeavonBuild
+call s:answer({'code': 6, 'stderr': "weavon: no input files\n", 'stdout': ''})
+call s:check('build reports failures',
+      \ s:message_text() =~# 'no input files')
+
+function! s:unquote_cell(cell) abort
+  let text = a:cell =~# '^`.*`$' ? a:cell[1:-2] : a:cell
+  return substitute(text, '\\u\([0-9A-Fa-f]\{4\}\)', '\=nr2char(str2nr(submatch(1), 16))', 'g')
+endfunction
+
+function! s:adr_vectors() abort
+  let adr_path = fnamemodify(s:root . '/../../docs/adr/0002-locators.md', ':p')
+  let lines = readfile(adr_path)
+  let in_section = 0
+  let vectors = []
+  for raw in lines
+    let line = trim(raw)
+    if line ==# '### Test vectors'
+      let in_section = 1
+      continue
+    elseif in_section && line ==# '## Reasons'
+      break
+    endif
+    if in_section && line[:2] ==# '| `'
+      let cols = map(split(line, '|', 1)[1:-2], {_, c -> trim(c)})
+      call add(vectors, {
+            \ 'input': s:unquote_cell(cols[0]),
+            \ 'path': s:unquote_cell(cols[1]),
+            \ 'part': s:unquote_cell(cols[2]),
+            \ 'error': cols[3],
+            \ })
+    endif
+  endfor
+  return vectors
+endfunction
+
+let s:vectors = s:adr_vectors()
+call s:check('the ADR has the locator test vectors', len(s:vectors) >= 50)
+let s:wrong = []
+for s:vec in s:vectors
+  try
+    let s:parsed = weavon#locator#parse(s:vec.input)
+    let s:ok = s:vec.error ==# ''
+          \ && s:parsed.path ==# s:vec.path
+          \ && get(s:parsed.part, 'text', '') ==# s:vec.part
+  catch
+    let s:ok = s:vec.error !=# ''
+  endtry
+  if !s:ok
+    call add(s:wrong, s:vec.input)
+  endif
+endfor
+call s:check('weavon#locator#parse gives the result of each ADR test vector'
+      \ . (empty(s:wrong) ? '' : ': ' . join(s:wrong, ', ')), empty(s:wrong))
+
+let s:sha = '6C8CA125EBCF84778F03A39E971A53DF3F886ADF2A6C1759F64107F8347D51A7'
+let s:bound = weavon#locator#parse('book.xlsx#Sales Q1 2026/A1:Z99 ' . s:sha)
+call s:check('locator parses trailing SHA-256 and lowercases it',
+      \ s:bound.path ==# 'book.xlsx' && s:bound.part.text ==# 'Sales Q1 2026/A1:Z99'
+      \ && s:bound.sha256 ==# tolower(s:sha))
+let s:one_cell = weavon#locator#parse('book.xlsx#Data/B2')
+call s:check('locator parses SHEET/CELL as a single-cell range',
+      \ s:one_cell.part.text ==# 'Data/B2:B2')
+
+let g:external_opened = []
+function! weavon#open_external(file) abort
+  call add(g:external_opened, a:file)
+  return 1
+endfunction
+
+execute 'cd ' . fnameescape(s:folder)
+call writefile(['# A', '', '😃 Text.'], s:folder . '/a#1.md')
+call writefile(['%PDF-1.7'], s:folder . '/report.pdf')
+call writefile(['sheet'], s:folder . '/book.xlsx')
+call mkdir(s:folder . '/subdir', 'p')
+
+WeavonOpen a%231.md#b2
+call s:check('open asks weavon mcp to inspect text address',
+      \ s:same(s:last().args, ['mcp', '--root', getcwd()])
+      \ && s:last().opts.stdin =~# '"name":"inspect"'
+      \ && s:last().opts.stdin =~# '"path":"a#1.md"')
+call s:answer({'code': 0, 'stderr': '', 'stdout':
+      \ json_encode({'jsonrpc': '2.0', 'id': 1, 'result': {}}) . "\n"
+      \ . json_encode({'jsonrpc': '2.0', 'id': 2, 'result': {'isError': v:false, 'structuredContent': {
+      \   'parts': [{'address': 'a%231.md#b2', 'location': {'start_line': 3, 'start_col': 3}}],
+      \ }}}) . "\n"})
+call s:check('open edits the decoded file and moves cursor to UTF-8 byte column',
+      \ fnamemodify(expand('%:p'), ':t') ==# 'a#1.md' && line('.') == 3 && col('.') == 6)
+
+WeavonOpen report.pdf#page=2&zoom=50
+call s:check('open hands binary PDF to open_external without MCP',
+      \ !empty(g:external_opened) && fnamemodify(g:external_opened[-1], ':t') ==# 'report.pdf')
+
+WeavonOpen book.xlsx#Sales Q1 2026/A1:Z99
+call s:check('open preserves spaces in sheet addresses',
+      \ fnamemodify(g:external_opened[-1], ':t') ==# 'book.xlsx')
+
+let s:digest_a = repeat('ab', 32)
+let s:digest_b = repeat('cd', 32)
+messages clear
+execute 'WeavonOpen a%231.md#b2 ' . s:digest_a
+call s:answer({'code': 0, 'stderr': '', 'stdout':
+      \ json_encode({'jsonrpc': '2.0', 'id': 2, 'result': {'isError': v:false, 'structuredContent': {
+      \   'revision': {'source_sha256': s:digest_b},
+      \ }}}) . "\n"})
+call s:check('open refuses a stale SHA-256 with E_ADDRESS_STALE',
+      \ s:message_text() =~# 'E_ADDRESS_STALE'
+      \ && s:message_text() =~# s:digest_a && s:message_text() =~# s:digest_b)
+
+messages clear
+execute 'WeavonOpen a%231.md#b2 ' . s:digest_a
+call s:answer({'code': 0, 'stderr': '', 'stdout':
+      \ json_encode({'jsonrpc': '2.0', 'id': 2, 'result': {'isError': v:false, 'structuredContent': {
+      \   'revision': {'source_sha256': s:digest_a},
+      \ }}}) . "\n"})
+call s:check('open with matching SHA-256 and no locations moves to top of file',
+      \ line('.') == 1 && col('.') == 1)
+
+messages clear
+WeavonOpen missing.md#b1
+call s:check('open reports missing files', s:message_text() =~# 'Weavon cannot find')
+
+messages clear
+WeavonOpen subdir
+call s:check('open refuses directories', s:message_text() =~# 'Weavon cannot find')
+
+messages clear
+WeavonOpen report.pdf#b1
+call s:check('open reports invalid locators', s:message_text() =~# 'fixed pages')
+
+messages clear
+execute 'WeavonOpen a%231.md#b1 ' . s:digest_a
+call s:answer({'code': 0, 'stderr': '', 'stdout':
+      \ json_encode({'jsonrpc': '2.0', 'id': 2, 'result': {'isError': v:true, 'content': [{
+      \   'type': 'text',
+      \   'text': json_encode({'diagnostics': [{'code': 'E_UTF8_DECODING', 'message': 'bad utf8'}]}),
+      \ }]}}) . "\n"})
+call s:check('open extracts diagnostic code and message from MCP errors',
+      \ s:message_text() =~# 'E_UTF8_DECODING: bad utf8')
 
 function! s:wait(Ready, ms) abort
   let start = reltime()

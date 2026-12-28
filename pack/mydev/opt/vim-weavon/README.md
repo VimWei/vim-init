@@ -2,17 +2,13 @@
 
 This plugin brings Weavon into Vim. You can convert the buffer to many output formats, write a PDF with no TeX installed, see lint findings as signs and quickfix entries, format Markdown, and write a redline of two versions of a document.
 
+You can also find text that tells an AI model what to do, build a project, open a Weavon address, and run a live preview server.
+
 The plugin needs Vim 8.2 or later with the `+job` and `+channel` features and the `weavon` program on the PATH. It has no dependencies beyond Vim. It needs `encoding` set to `utf-8`, which Vim does by default on most systems. Each command passes file names to `weavon` as separate arguments with `job_start`, so a file name with spaces or quotes always works.
 
 ## Install
 
-The plugin lives in the `plugins/vim-weavon` folder of the Weavon repository. Add that folder to the runtime path with a plugin manager, or copy it into `~/.vim/pack/weavon/start/`.
-
-With vim-plug, add this line to your `vimrc`.
-
-```vim
-Plug 'weavon/weavon', {'rtp': 'plugins/vim-weavon'}
-```
+The plugin lives in the `plugins/vim-weavon` folder of the Weavon repository. Do not add `weavon/weavon` with vim-plug, because vim-plug clones the whole Weavon repository into its plugin folder. Add only the `plugins/vim-weavon` folder to the runtime path with a Vim package, or copy it into `~/.vim/pack/weavon/start/`.
 
 With Vim 8 packages, make a link in the pack folder.
 
@@ -40,12 +36,17 @@ Set `encoding` to `utf-8` before you load the plugin, because the plugin refuses
 | `:WeavonLint` | Checks the buffer, shows each finding as a sign and in the quickfix list. |
 | `:WeavonFmt` | Rewrites the Markdown buffer in the canonical Weavon form. |
 | `:WeavonDiff {other_file} [format] [output]` | Compares the older file with the buffer and writes an HTML redline. The format can also be `docx`, `pdf` or `criticmarkup`. |
+| `:WeavonCheck` | Runs `weavon check --checks injection`, shows each finding as a sign and opens the quickfix list. |
+| `:WeavonBuild [options]` | Runs `weavon build` in the current folder, which builds each target of `weavon.yaml`. The options go to `weavon build`, for example `--target pdf`. |
+| `:WeavonOpen {address} [sha256]` | Opens the file of an address such as `notes.md#b12`, `report.pdf#p3` or `book.xlsx#Sales/A1:F40`. For a text file, the cursor moves to the start of the block. If the server gives no location, the cursor moves to the start of the file. |
 | `:WeavonPreview [format]` | Starts the live preview server for the current file. The format is `html` (the default), `pdf` or `slides`. |
 | `:WeavonPreview! [format]` | Writes the buffer first, then starts the preview. |
 | `:WeavonPreviewStop` | Stops the preview server. |
 | `:WeavonPreviewSync` | Turns the bidirectional preview sync on or off. |
 
 The output goes next to the source file, for example `notes.md` gives `notes.html`. A relative output name that you give starts at the current folder of Vim, as for `:write`. A buffer with unsaved changes works too, because the plugin sends the text of the buffer to `weavon`.
+
+An address can have the SHA-256 of its file after it, as `weavon mcp` gives it in `revision.source_sha256`. Then `:WeavonOpen` opens the file only when the file has that SHA-256, and else shows `E_ADDRESS_STALE`. A relative path is in the current folder.
 
 ## Options
 
