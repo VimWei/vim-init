@@ -42,6 +42,7 @@ let s:checks = {
       \   'untitled': ['--no-check-files'],
       \   'sign_group': 'weavon',
       \   'title': 'weavon lint',
+      \   'command': ':WeavonLint',
       \   'clean': 'Weavon found no problems.',
       \ },
       \ 'injection': {
@@ -49,6 +50,7 @@ let s:checks = {
       \   'untitled': [],
       \   'sign_group': 'weavon-injection',
       \   'title': 'weavon check --checks injection',
+      \   'command': ':WeavonCheck',
       \   'clean': 'Weavon found no prompt injection.',
       \ },
       \ }
@@ -131,6 +133,10 @@ function! s:finish(state, code) abort
 endfunction
 
 function! weavon#run(args, opts, on_exit) abort
+  if !executable(s:cmd())
+    call s:error(printf('Weavon could not start %s. Install weavon or set g:weavon_cmd.', s:cmd()))
+    return 0
+  endif
   let cmd = [s:cmd()] + a:args
   let state = {'stdout': [], 'stderr': [], 'on_exit': a:on_exit, 'done': 0,
         \ 'on_stderr': get(a:opts, 'on_stderr', v:null)}
@@ -250,7 +256,20 @@ function! s:show_signs(buf, items, group) abort
   endfor
 endfunction
 
-function! s:on_check(check, buf, open, result) abort
+function! s:on_check(name, buf, open, tick, run, result) abort
+  if !bufloaded(a:buf) || getbufvar(a:buf, 'weavon_' . a:name . '_run') != a:run
+    return
+  endif
+  let pending_key = 'weavon_' . a:name . '_pending_open'
+  let should_open = a:open || getbufvar(a:buf, pending_key, 0)
+  call setbufvar(a:buf, pending_key, 0)
+  let check = s:checks[a:name]
+  if getbufvar(a:buf, 'changedtick') != a:tick
+    if should_open
+      call s:notify(printf('The buffer changed while %s ran. Run %s again.', check.title, check.command), 'WarningMsg')
+    endif
+    return
+  endif
   if a:result.code != 0
     return s:failed(a:result)
   endif
@@ -258,21 +277,21 @@ function! s:on_check(check, buf, open, result) abort
   try
     let findings = json_decode(text)
   catch
-    return s:error(printf('%s printed text that is not JSON.', a:check.title))
+    return s:error(printf('%s printed text that is not JSON.', check.title))
   endtry
-  if type(findings) != type([]) || !bufexists(a:buf)
+  if type(findings) != type([])
     return
   endif
   let items = weavon#to_quickfix(findings)
   for item in items
     let item.bufnr = a:buf
   endfor
-  call s:show_signs(a:buf, items, a:check.sign_group)
-  if a:open
+  call s:show_signs(a:buf, items, check.sign_group)
+  if should_open
     if empty(items)
-      call s:notify(a:check.clean, '')
+      call s:notify(check.clean, '')
     else
-      call setqflist([], ' ', {'title': a:check.title, 'items': items})
+      call setqflist([], ' ', {'title': check.title, 'items': items})
       copen
     endif
   endif
@@ -287,7 +306,13 @@ function! weavon#check(name, buf, open) abort
     call extend(args, check.untitled)
   endif
   call extend(args, src.args)
-  call weavon#run(args, src, function('s:on_check', [check, buf, a:open]))
+  let key = 'weavon_' . a:name . '_run'
+  let run = getbufvar(buf, key, 0) + 1
+  call setbufvar(buf, key, run)
+  if a:open
+    call setbufvar(buf, 'weavon_' . a:name . '_pending_open', 1)
+  endif
+  call weavon#run(args, src, function('s:on_check', [a:name, buf, a:open, getbufvar(buf, 'changedtick'), run]))
 endfunction
 
 function! weavon#lint(buf, open) abort
@@ -854,7 +879,7 @@ function! weavon#create_autocmd() abort
     if exists('##WinScrolled')
       autocmd WinScrolled * call weavon#preview_sync(line('w0'))
     endif
-    autocmd BufWipeout * call s:preview_wipeout(str2nr(expand('<abuf>')))
+    autocmd BufDelete,BufWipeout * call s:preview_wipeout(str2nr(expand('<abuf>')))
     autocmd VimLeavePre * call weavon#preview_stop()
   augroup END
 endfunction

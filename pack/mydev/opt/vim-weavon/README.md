@@ -70,7 +70,7 @@ call weavon#setup({'cmd': '/opt/weavon/bin/weavon', 'lint_on_save': 0})
 
 ## Live preview
 
-`:WeavonPreview` runs `weavon preview` for the current file in the background and opens the browser. The preview reloads when you save the file. Use `:WeavonPreview!` to write the buffer first, and `:WeavonPreviewStop` to stop the server. The server also stops when you wipe out the buffer.
+`:WeavonPreview` runs `weavon preview` for the current file in the background and opens the browser. The preview reloads when you save the file. Use `:WeavonPreview!` to write the buffer first, and `:WeavonPreviewStop` to stop the server. The server also stops when you delete the buffer.
 
 ```vim
 :WeavonPreview

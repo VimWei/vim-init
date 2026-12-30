@@ -210,6 +210,37 @@ call weavon#lint(0, 1)
 call s:answer({'code': 0, 'stderr': '', 'stdout': '[]'})
 call s:check('lint with no findings opens no quickfix list', empty(getqflist()))
 
+call weavon#lint(0, 0)
+let s:older = s:last()
+call weavon#lint(0, 0)
+call s:answer({'code': 0, 'stderr': '', 'stdout': '[]'})
+let s:stale = {'code': 0, 'stderr': '', 'stdout': '[{"code":"W001","severity":"warning","message":"old"}]'}
+call call(s:older.on_exit, [s:stale])
+call s:check('an older lint cannot replace a newer result', empty(sign_getplaced(bufnr('%'), {'group': 'weavon'})[0].signs))
+call weavon#lint(0, 0)
+call setline(1, '# New title')
+call s:answer(s:stale)
+call s:check('lint ignores changes to the buffer', empty(sign_getplaced(bufnr('%'), {'group': 'weavon'})[0].signs))
+messages clear
+call weavon#lint(0, 1)
+call setline(1, '# Newer title')
+call s:answer(s:stale)
+call s:check('explicit lint warns when the buffer changes before results arrive',
+      \ empty(sign_getplaced(bufnr('%'), {'group': 'weavon'})[0].signs)
+      \ && s:message_text() =~# 'Run :WeavonLint again\.')
+call setqflist([], 'r')
+call weavon#lint(0, 1)
+let s:explicit = s:last()
+call weavon#lint(0, 0)
+call s:answer({'code': 0, 'stderr': '', 'stdout':
+      \ '[{"code":"W001","severity":"warning","message":"fresh","location":{"start_line":1,"start_col":1}}]'})
+call call(s:explicit.on_exit, [s:stale])
+call s:check('a save lint after explicit lint still opens the quickfix list',
+      \ len(getqflist()) == 1 && getqflist()[0].text ==# 'fresh')
+cclose
+call setline(1, '# A')
+set nomodified
+
 call weavon#lint(0, 1)
 call s:answer({'code': 0, 'stderr': '', 'stdout':
       \ '[{"code":"E1","severity":"error","message":"bad","location":{"start_line":1,"start_col":1}}]'})
@@ -488,6 +519,11 @@ endfunction
 if has('unix') && executable('python3')
   execute 'source ' . fnameescape(s:root . '/autoload/weavon.vim')
   let s:sid = getscriptinfo({'name': 'vim-weavon/autoload/weavon.vim'})[0].sid
+  let g:weavon_cmd = s:folder . '/missing program'
+  messages clear
+  call weavon#lint(0, 0)
+  call s:check('a missing program names the setting to change',
+        \ s:wait({-> s:message_text() =~# 'g:weavon_cmd'}, 1000))
   let g:weavon_cmd = s:root . '/tests/fake_preview.py'
   let g:weavon_preview_open = 0
   let g:weavon_preview_sync = 1
@@ -563,6 +599,21 @@ if has('unix') && executable('python3')
   bwipeout!
   call s:check('wiping out the buffer stops its preview',
         \ s:wait({-> s:logged(s:log_file, '^stopped$')}, 3000))
+
+  call delete(s:log_file)
+  execute 'edit! ' . fnameescape(s:folder . '/live.md')
+  call weavon#preview(0, '')
+  call s:wait({-> s:logged(s:log_file, '^GET /cursor/events$') && line('.') == 2}, 5000)
+  edit
+  sleep 500m
+  call weavon#preview_sync(4)
+  call s:check('reloading the buffer with :e keeps its preview running',
+        \ !s:logged(s:log_file, '^stopped$')
+        \ && s:wait({-> s:logged(s:log_file, '^POST /sync {"line":4}$')}, 3000))
+  bdelete!
+  call s:check('deleting the buffer stops its preview',
+        \ s:wait({-> s:logged(s:log_file, '^stopped$')}, 2000))
+  call weavon#preview_stop()
 
   call job_stop(s:foreign)
 else
