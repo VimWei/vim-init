@@ -7,9 +7,6 @@
 [submodule "pack/mydev/opt/vimnc"]
 	path = pack/mydev/opt/vimnc
 	url = https://github.com/VimWei/vimnc
-[submodule "pack/mydev/opt/vim-im-select"]
-	path = pack/mydev/opt/vim-im-select
-	url = git@github.com:VimWei/vim-im-select.git
 [submodule "pack/mydev/opt/vim9-toc"]
 	path = pack/mydev/opt/vim9-toc
 	url = git@github.com:VimWei/vim9-toc.git

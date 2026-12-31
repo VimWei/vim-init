@@ -58,12 +58,6 @@ let s:packages += [ 'vim-cool' ]
 " packadd! vimnc
 " let s:packages += [ 'vimnc' ]
 
-" Im-select: IME auto switch via im-control (TSF)
-if filereadable('c:/Apps/VimReader/lib/utils/im-control/im-control.exe')
-  packadd! vim-im-select
-  let s:packages += [ 'vim-im-select' ]
-endif
-
 if !has('nvim') && v:version >= 802 && has('job') && has('channel')
   packadd! vim-weavon
   let s:packages += [ 'vim-weavon' ]
