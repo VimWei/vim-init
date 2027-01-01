@@ -1,7 +1,11 @@
 " the program to run
 let g:weavon_cmd = 'c:/Apps/weavon/target/dist/weavon.exe'
+if !executable(g:weavon_cmd)
+    let g:weavon_cmd = 'weavon'
+endif
 " check Markdown, reStructuredText, Org, LaTeX and HTML after each write
-let g:weavon_lint_on_save = 1
+" only when weavon is installed, so saving does not error every time
+let g:weavon_lint_on_save = executable(g:weavon_cmd) ? 1 : 0
 " The presets are `article`, `report`, `book`, `letter`, `resume` and `slides`.
 let g:weavon_pdf_args = ['--pdf-preset=article']
 " You can combine a preset with your own CSS.
